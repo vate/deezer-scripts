@@ -16,7 +16,7 @@ A userscript that adds a small **`↥ Remove this & above`** pill to every track
 
 Open any Deezer playlist page (`deezer.com/.../playlist/<id>`) while logged in. Hover a track row — a magenta pill appears at the right edge of the row. Click it and confirm the dialog to remove that track and every track above it.
 
-A toast in the bottom-right reports the result, and the page reloads so the list re-renders cleanly.
+A toast in the bottom-right reports the result, and the removed rows stay visible, dimmed, until you reload the page.
 
 ## How it works
 

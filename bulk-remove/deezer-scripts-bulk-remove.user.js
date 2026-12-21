@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Deezer: Bulk Remove Above
 // @namespace    https://github.com/vate/deezer-scripts
-// @version      1.0.7
+// @version      1.0.8
 // @description  Adds a hover button on playlist rows that removes the hovered track plus every track above it.
 // @author       Andrés Ortiz Massó
 // @license      GPL-3.0
@@ -183,7 +183,7 @@
 
 	function onRowMouseEnter(e) {
 		if (!currentPlaylistId()) return;
-		applyHidden();
+		applyRemoved();
 		const row = e.target.closest('[role="row"][aria-rowindex]');
 		if (!row) return;
 		// Skip the header row (no title cell).
@@ -205,33 +205,33 @@
 	/**
 	 * Deezer keeps the playlist in memory and its grid is virtualized, so removed
 	 * tracks can't be dropped from React's state. Instead we remember the highest
-	 * (stale) aria-rowindex removed and re-hide on every render we can observe.
+	 * (stale) aria-rowindex removed and re-dim on every render we can observe.
 	 * Scenario "second removal without reload": the DOM keeps the original
 	 * aria-rowindex values, so this is tracked by DOM index, not by the fresh API
 	 * count.
 	 */
-	const hidden = { playlistId: null, upTo: 0, rowHeight: 0 };
+	const removed = { playlistId: null, upTo: 0 };
 
-	function applyHidden() {
-		if (!hidden.upTo || hidden.playlistId !== currentPlaylistId()) return;
+	function applyRemoved() {
+		if (!removed.upTo || removed.playlistId !== currentPlaylistId()) return;
 		const rows = [...(document.querySelector('[role="grid"]')?.querySelectorAll('[role="row"][aria-rowindex]') || [])].filter((r) =>
 			r.querySelector('[data-testid="title"]'),
 		);
-		// display:none rows measure 0, so measure a visible one and cache it.
-		const measured = rows.find((r) => r.offsetHeight)?.offsetHeight;
-		if (measured) hidden.rowHeight = measured;
 		rows.forEach((r) => {
-			// Rows below the cut slide up to close the gap left by the hidden ones.
-			if (Number(r.getAttribute("aria-rowindex")) <= hidden.upTo) r.style.display = "none";
-			else r.style.transform = `translateY(-${hidden.upTo * hidden.rowHeight}px)`;
+			// Always set both branches: virtualized rows get recycled, so a stale dim
+			// must not stick to a row that now holds a live track. pointer-events:none
+			// keeps the pill (and play) off tracks that no longer exist.
+			const isRemoved = Number(r.getAttribute("aria-rowindex")) <= removed.upTo;
+			r.style.opacity = isRemoved ? "0.35" : "";
+			r.style.pointerEvents = isRemoved ? "none" : "";
 		});
 	}
 
-	function hideRowsUpTo(row, playlistId) {
+	function dimRowsUpTo(row, playlistId) {
 		const idx = Number(row.getAttribute("aria-rowindex")) || 0;
-		hidden.upTo = hidden.playlistId === playlistId ? Math.max(hidden.upTo, idx) : idx;
-		hidden.playlistId = playlistId;
-		applyHidden();
+		removed.upTo = removed.playlistId === playlistId ? Math.max(removed.upTo, idx) : idx;
+		removed.playlistId = playlistId;
+		applyRemoved();
 		if (pillBtn) pillBtn.style.display = "none";
 	}
 
@@ -266,7 +266,7 @@
 			if (Object.keys(r?.error || {}).length) {
 				return toast(`Delete failed: ${JSON.stringify(r.error).slice(0, 200)}`, true);
 			}
-			hideRowsUpTo(row, playlistId);
+			dimRowsUpTo(row, playlistId);
 			toast(`Removed ${n} track(s) from "${playlistName()}"`);
 		} catch (e) {
 			console.error("[dz-bulk-remove]", e);
@@ -283,7 +283,7 @@
 	window.addEventListener(
 		"scroll",
 		() => {
-			applyHidden();
+			applyRemoved();
 			if (!pinned) hidePill();
 		},
 		true,
